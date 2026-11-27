@@ -33,6 +33,7 @@ namespace Core {
         Q_INVOKABLE void release();
         Q_INVOKABLE bool save(const QByteArray &data);
         Q_INVOKABLE bool saveAs(const QString &path, const QByteArray &data);
+        bool saveAtomically(const QString &path, const QByteArray &data, bool keepFileOpen = false);
         Q_INVOKABLE void close();
 
     Q_SIGNALS:

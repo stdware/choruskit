@@ -6,10 +6,17 @@
 #include <QLoggingCategory>
 #include <QIODevice>
 #include <QFileSystemWatcher>
+#include <QSaveFile>
 
 namespace Core {
 
     Q_STATIC_LOGGING_CATEGORY(lcFileLocker, "ck.filelocker")
+
+    void FileLockerPrivate::recordFileState() {
+        const QFileInfo info(filePath);
+        modificationTime = info.lastModified();
+        fileSize = info.isFile() ? info.size() : -1;
+    }
 
     FileLocker::FileLocker(QObject *parent)
         : QObject(parent), d_ptr(new FileLockerPrivate) {
@@ -20,7 +27,8 @@ namespace Core {
         // Connect file system watcher signal
         connect(d->watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
             Q_D(FileLocker);
-            Q_UNUSED(path)
+            if (path != d->filePath)
+                return;
             qCDebug(lcFileLocker) << "File" << d->filePath << "has been changed externally";
             if (!d->isFileModifiedSinceLastSave) {
                 d->isFileModifiedSinceLastSave = true;
@@ -51,7 +59,12 @@ namespace Core {
 
     bool FileLocker::isFileModifiedSinceLastSave() const {
         Q_D(const FileLocker);
-        return d->isFileModifiedSinceLastSave;
+        if (d->filePath.isEmpty())
+            return false;
+        if (d->isFileModifiedSinceLastSave)
+            return true;
+        const QFileInfo info(d->filePath);
+        return info.lastModified() != d->modificationTime || (info.isFile() ? info.size() : -1) != d->fileSize;
     }
 
     bool FileLocker::open(const QString &path) {
@@ -88,6 +101,7 @@ namespace Core {
         
         // Update file path
         d->filePath = path;
+        d->recordFileState();
         
         // Add to file system watcher
         d->watcher->addPath(path);
@@ -270,6 +284,7 @@ namespace Core {
             tempFile.close();
         }
         
+        d->recordFileState();
         // Reset modification flag after successful save
         if (d->isFileModifiedSinceLastSave) {
             d->isFileModifiedSinceLastSave = false;
@@ -327,6 +342,7 @@ namespace Core {
         // Replace current file with the new one
         d->file = std::move(newFile);
         d->filePath = path;
+        d->recordFileState();
         
         // Add new file to watcher
         // FIXME macOS watcher erroneously detects the change made by this program itself
@@ -342,6 +358,52 @@ namespace Core {
         Q_EMIT entryNameChanged();
         
         qCDebug(lcFileLocker) << "Successfully saved as" << data.size() << "bytes to file:" << path;
+        return true;
+    }
+
+    bool FileLocker::saveAtomically(const QString &path, const QByteArray &data, bool keepFileOpen) {
+        Q_D(FileLocker);
+        d->errorString.clear();
+        const auto oldPath = d->filePath;
+        const bool samePath = oldPath == path || (!oldPath.isEmpty() && QFileInfo(oldPath) == QFileInfo(path));
+        const auto oldMode = samePath && d->file ? d->file->openMode() : QIODevice::NotOpen;
+        const bool wasWatched = !oldPath.isEmpty() && d->watcher->files().contains(oldPath);
+        if (oldMode != QIODevice::NotOpen)
+            d->file->close();
+        if (samePath && wasWatched)
+            d->watcher->removePath(oldPath);
+
+        QSaveFile output(path);
+        output.setDirectWriteFallback(false);
+        if (!output.open(QIODevice::WriteOnly) || output.write(data) != data.size() || !output.commit()) {
+            d->errorString = output.errorString();
+            if (oldMode != QIODevice::NotOpen)
+                d->file->open(oldMode | QIODevice::ExistingOnly);
+            if (samePath && wasWatched)
+                d->watcher->addPath(oldPath);
+            return false;
+        }
+
+        if (!samePath && wasWatched)
+            d->watcher->removePath(oldPath);
+        d->file.reset();
+        d->filePath = path;
+        d->recordFileState();
+        d->watcher->addPath(path);
+        if (keepFileOpen) {
+            auto input = std::make_unique<QFile>(path);
+            if (input->open(QIODevice::ReadWrite | QIODevice::ExistingOnly) ||
+                input->open(QIODevice::ReadOnly | QIODevice::ExistingOnly))
+                d->file = std::move(input);
+        }
+        if (d->isFileModifiedSinceLastSave) {
+            d->isFileModifiedSinceLastSave = false;
+            Q_EMIT fileModifiedSinceLastSaveChanged();
+        }
+        if (oldPath != d->filePath) {
+            Q_EMIT pathChanged();
+            Q_EMIT entryNameChanged();
+        }
         return true;
     }
 

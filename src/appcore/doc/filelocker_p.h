@@ -5,6 +5,7 @@
 
 #include <memory>
 
+#include <QDateTime>
 #include <QFile>
 #include <QFileSystemWatcher>
 
@@ -18,7 +19,11 @@ namespace Core {
         std::unique_ptr<QFile> file;
         QFileSystemWatcher *watcher;
         QString errorString;
+        QDateTime modificationTime;
+        qint64 fileSize = -1;
         bool isFileModifiedSinceLastSave{};
+
+        void recordFileState();
     };
 
 }
