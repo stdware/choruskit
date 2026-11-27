@@ -107,7 +107,7 @@ namespace Core {
 
         CoreInterfaceBase::instance()->windowSystem()->d_func()->windowCreated(q);
 
-        win->setVisible(true);
+        win->setVisible(initiallyVisible);
     }
 
     void WindowInterfacePrivate::quit() {
@@ -142,6 +142,11 @@ namespace Core {
     void WindowInterface::setCloseAsExit(bool on) {
         Q_D(WindowInterface);
         d->closeAsExit = on;
+    }
+
+    void WindowInterface::setInitiallyVisible(bool visible) {
+        Q_D(WindowInterface);
+        d->initiallyVisible = visible;
     }
 
     QWindow *WindowInterface::window() const {

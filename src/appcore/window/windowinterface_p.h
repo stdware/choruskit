@@ -46,6 +46,7 @@ namespace Core {
         void quit() override;
 
         bool closeAsExit;
+        bool initiallyVisible = true;
 
         QObject *winFilter;
         QPointer<QWindow> window;

@@ -55,6 +55,7 @@ namespace Core {
         void addCloseCallback(const std::function<bool()> &callback);
 
     protected:
+        void setInitiallyVisible(bool visible);
         virtual QWindow *createWindow(QObject *parent) const = 0;
 
     protected:
