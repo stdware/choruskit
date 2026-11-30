@@ -49,7 +49,7 @@ namespace Core {
 
         qint64 pid = -1;
         const bool started = QProcess::startDetached(QApplication::applicationFilePath(),
-                                                     QApplication::arguments(), QDir::currentPath(),
+                                                     QApplication::arguments().mid(1), QDir::currentPath(),
                                                      &pid);
 
         if (started) {
